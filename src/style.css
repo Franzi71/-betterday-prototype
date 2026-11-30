@@ -178,6 +178,47 @@ h1 {
 }
 .toast.visible { opacity: 1; transform: translate(-50%, 0); }
 
+.detail-content { padding-top: 91px; }
+.detail-heading { position: relative; display: flex; align-items: flex-start; justify-content: center; }
+.detail-heading h1 {
+  max-width: 310px;
+  margin: 7px 0 9px;
+  text-align: center;
+  font-size: 36px;
+  line-height: 1.22;
+  letter-spacing: -1.2px;
+}
+.back-button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 45px;
+  height: 45px;
+  padding: 0;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #fff;
+  cursor: pointer;
+  transition: background .2s ease, color .2s ease;
+}
+.back-button:hover, .back-button:focus-visible { color: var(--teal); background: #f4fafb; outline: none; }
+.back-button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.detail-description { margin: 0 8px; font-size: 20px; line-height: 1.3; letter-spacing: -.25px; }
+.detail-points { display: flex; align-items: center; gap: 10px; margin: 14px 8px 0; color: var(--muted); font-size: 14px; }
+.detail-points strong { padding: 6px 10px; color: var(--teal); background: var(--soft-teal); border-radius: 17px; font-size: 14px; font-weight: 600; }
+.accordion-list { display: grid; gap: 16px; margin-top: 55px; }
+.accordion-item { overflow: hidden; border: 1px solid var(--line); border-radius: 34px; background: #fff; }
+.accordion-trigger { width: 100%; min-height: 66px; display: flex; align-items: center; justify-content: space-between; padding: 0 25px; color: var(--ink); border: 0; background: transparent; text-align: left; font-size: 20px; cursor: pointer; }
+.accordion-trigger svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s ease; }
+.accordion-item.open .accordion-trigger svg { transform: rotate(180deg); }
+.accordion-copy { max-height: 0; margin: 0; padding: 0 25px; color: var(--muted); font-size: 15px; line-height: 1.5; transition: max-height .25s ease, padding .25s ease; }
+.accordion-item.open .accordion-copy { max-height: 140px; padding: 0 25px 20px; }
+.challenge-added { width: 100%; height: 53px; margin-top: 66px; color: #0c5361; border: 1px solid #80beca; border-radius: 28px; background: var(--button-teal); font-size: 20px; font-weight: 600; cursor: pointer; transition: filter .2s ease, transform .2s ease; }
+.challenge-added:hover, .challenge-added:focus-visible { filter: brightness(.97); transform: translateY(-1px); outline: none; }
+
 @media (max-width: 380px) {
   .content { padding-left: 8px; padding-right: 8px; }
   .challenge-card { padding-left: 18px; padding-right: 18px; }

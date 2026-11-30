@@ -7,7 +7,9 @@ const icons = {
   finished: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.3 2.3 4.7-5"/></svg>',
   goals: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg>',
   profile: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="3.3"/><path d="M5 20.5c.7-3.3 3.2-5.3 7-5.3s6.3 2 7 5.3"/></svg>',
-  bookmark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5c0-.8.7-1.5 1.5-1.5h7c.8 0 1.5.7 1.5 1.5v15l-5-3.5-5 3.5z"/></svg>'
+  bookmark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5c0-.8.7-1.5 1.5-1.5h7c.8 0 1.5.7 1.5 1.5v15l-5-3.5-5 3.5z"/></svg>',
+  back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>',
+  chevron: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9 5 5 5-5"/></svg>'
 };
 
 const navItems = [
@@ -25,34 +27,19 @@ const challenges = [
   { title: 'Spend ten minutes in nature', points: '+1' }
 ];
 
+const detailContent = {
+  title: 'Bring a reusable water bottle',
+  description: 'Fill a reusable bottle and carry it with you today instead of buying bottled water.',
+  points: '+1 point',
+  impact: 'Using a reusable bottle helps reduce single-use plastic waste and keeps a small habit going all day.',
+  info: 'Choose a bottle you already have, fill it before you leave, and keep it somewhere easy to reach.'
+};
+
 const app = document.querySelector('#root');
+let toastTimer;
 
-app.innerHTML = `
-  <main class="app-shell">
-    <section class="content" aria-label="Daily challenges">
-      <h1>Daily challenges</h1>
-      <p class="intro">Choose a challenge<br />for your day.</p>
-      <div class="challenge-meta">
-        <button class="saved-filter" type="button">${icons.bookmark}<span>Saved 1</span></button>
-        <span class="remaining"><strong id="remaining-count">9</strong> remaining today</span>
-      </div>
-      <div class="challenge-list">
-        ${challenges.map((challenge, index) => `
-          <article class="challenge-card" data-index="${index}">
-            <div class="challenge-topline">
-              <h2>${challenge.title}</h2>
-              <span class="points">${challenge.points}</span>
-              <button class="bookmark-button" type="button" aria-label="Save ${challenge.title}">${icons.bookmark}</button>
-            </div>
-            <div class="challenge-actions">
-              <button class="details-button" type="button">View details</button>
-              <button class="add-button" type="button">Add challenge</button>
-            </div>
-          </article>
-        `).join('')}
-      </div>
-    </section>
-
+function navigationMarkup() {
+  return `
     <nav class="bottom-nav" aria-label="Main navigation">
       ${navItems.map(([icon, label], index) => `
         <button class="nav-item ${index === 1 ? 'selected' : ''}" data-label="${label}" type="button">
@@ -62,46 +49,119 @@ app.innerHTML = `
       `).join('')}
     </nav>
     <div class="toast" role="status" aria-live="polite"></div>
-  </main>
-`;
-
-const toast = document.querySelector('.toast');
-let toastTimer;
+  `;
+}
 
 function showToast(message) {
+  const toast = document.querySelector('.toast');
   toast.textContent = message;
   toast.classList.add('visible');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('visible'), 1800);
 }
 
-document.querySelectorAll('.nav-item').forEach((item) => {
-  item.addEventListener('click', () => {
-    document.querySelector('.nav-item.selected')?.classList.remove('selected');
-    item.classList.add('selected');
-    showToast(`${item.dataset.label} selected`);
-  });
-});
+function renderDaily() {
+  app.innerHTML = `
+    <main class="app-shell">
+      <section class="content" aria-label="Daily challenges">
+        <h1>Daily challenges</h1>
+        <p class="intro">Choose a challenge<br />for your day.</p>
+        <div class="challenge-meta">
+          <button class="saved-filter" type="button">${icons.bookmark}<span>Saved 1</span></button>
+          <span class="remaining"><strong id="remaining-count">9</strong> remaining today</span>
+        </div>
+        <div class="challenge-list">
+          ${challenges.map((challenge, index) => `
+            <article class="challenge-card" data-index="${index}">
+              <div class="challenge-topline">
+                <h2>${challenge.title}</h2>
+                <span class="points">${challenge.points}</span>
+                <button class="bookmark-button" type="button" aria-label="Save ${challenge.title}">${icons.bookmark}</button>
+              </div>
+              <div class="challenge-actions">
+                <button class="details-button" type="button">View details</button>
+                <button class="add-button" type="button">Add challenge</button>
+              </div>
+            </article>
+          `).join('')}
+        </div>
+      </section>
+      ${navigationMarkup()}
+    </main>
+  `;
+  bindDailyInteractions();
+  bindNavigation();
+}
 
-document.querySelector('.saved-filter').addEventListener('click', () => showToast('Showing saved challenges'));
-
-document.querySelectorAll('.challenge-card').forEach((card) => {
-  const title = card.querySelector('h2').textContent;
-  const addButton = card.querySelector('.add-button');
-  const bookmarkButton = card.querySelector('.bookmark-button');
-
-  card.querySelector('.details-button').addEventListener('click', () => showToast(`${title} details opened`));
-  bookmarkButton.addEventListener('click', () => {
-    bookmarkButton.classList.toggle('saved');
-    showToast(bookmarkButton.classList.contains('saved') ? 'Challenge saved' : 'Challenge removed from saved');
+function renderDetail() {
+  app.innerHTML = `
+    <main class="app-shell detail-shell">
+      <section class="content detail-content" aria-label="Challenge details">
+        <div class="detail-heading">
+          <button class="back-button" type="button" aria-label="Back to daily challenges">${icons.back}</button>
+          <h1>${detailContent.title}</h1>
+        </div>
+        <p class="detail-description">${detailContent.description}</p>
+        <div class="detail-points"><strong>${detailContent.points}</strong><span>when this challenge is completed</span></div>
+        <div class="accordion-list">
+          <div class="accordion-item">
+            <button class="accordion-trigger" type="button" aria-expanded="false"><span>Environmental impact</span>${icons.chevron}</button>
+            <p class="accordion-copy">${detailContent.impact}</p>
+          </div>
+          <div class="accordion-item">
+            <button class="accordion-trigger" type="button" aria-expanded="false"><span>More info</span>${icons.chevron}</button>
+            <p class="accordion-copy">${detailContent.info}</p>
+          </div>
+        </div>
+        <button class="challenge-added" type="button">Challenge added</button>
+      </section>
+      ${navigationMarkup()}
+    </main>
+  `;
+  document.querySelector('.back-button').addEventListener('click', renderDaily);
+  document.querySelectorAll('.accordion-trigger').forEach((trigger) => {
+    trigger.addEventListener('click', () => {
+      const item = trigger.closest('.accordion-item');
+      const isOpen = item.classList.toggle('open');
+      trigger.setAttribute('aria-expanded', String(isOpen));
+    });
   });
-  addButton.addEventListener('click', () => {
-    if (addButton.classList.contains('added')) return;
-    addButton.classList.add('added');
-    addButton.textContent = 'Added';
-    addButton.setAttribute('aria-pressed', 'true');
-    const remainingCount = document.querySelector('#remaining-count');
-    remainingCount.textContent = String(Number(remainingCount.textContent) - 1);
-    showToast('Challenge added to your day');
+  document.querySelector('.challenge-added').addEventListener('click', () => showToast('Challenge is already added'));
+  bindNavigation();
+}
+
+function bindNavigation() {
+  document.querySelectorAll('.nav-item').forEach((item) => {
+    item.addEventListener('click', () => {
+      document.querySelector('.nav-item.selected')?.classList.remove('selected');
+      item.classList.add('selected');
+      if (item.dataset.label === 'Daily') renderDaily();
+      else showToast(`${item.dataset.label} selected`);
+    });
   });
-});
+}
+
+function bindDailyInteractions() {
+  document.querySelector('.saved-filter').addEventListener('click', () => showToast('Showing saved challenges'));
+  document.querySelectorAll('.challenge-card').forEach((card) => {
+    const title = card.querySelector('h2').textContent;
+    const addButton = card.querySelector('.add-button');
+    const bookmarkButton = card.querySelector('.bookmark-button');
+    card.querySelector('.details-button').addEventListener('click', renderDetail);
+    bookmarkButton.addEventListener('click', () => {
+      bookmarkButton.classList.toggle('saved');
+      showToast(bookmarkButton.classList.contains('saved') ? 'Challenge saved' : 'Challenge removed from saved');
+    });
+    addButton.addEventListener('click', () => {
+      if (addButton.classList.contains('added')) return;
+      addButton.classList.add('added');
+      addButton.textContent = 'Added';
+      addButton.setAttribute('aria-pressed', 'true');
+      const remainingCount = document.querySelector('#remaining-count');
+      remainingCount.textContent = String(Number(remainingCount.textContent) - 1);
+      showToast(`${title} added to your day`);
+    });
+  });
+}
+
+renderDaily();
