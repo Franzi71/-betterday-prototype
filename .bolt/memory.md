@@ -2,28 +2,33 @@
 
 ## Product intent & audience
 
-- BetterDay: a daily-challenge / wellness-style web page tracking daily and completed challenges with a progress summary.
-- Audience: end users completing daily challenges and visualizing their progress.
+- BetterDay: a daily-challenge / wellness-style web app tracking daily, active, and completed challenges with progress summaries.
+- Audience: end users completing challenges and visualizing progress.
+- Multi-page app: homepage (daily + finished), Active challenges page, challenge detail view.
 
 ## Brand personality & voice
 
-- Encouraging and positive, implied by the "BetterDay" name and progress/challenge framing.
+- Encouraging and positive, implied by "BetterDay" naming and challenge/progress framing.
 
 ## Visual design & UX direction
 
-- Figma frames supplied as the design source; page mirrors their spacing, colors, and typography.
-- Key components: progress summary card with progress ring, daily challenges section, finished challenges section, card-based layout.
-- Bottom navigation with selectable items and visible selected-state feedback.
-- Responsive behavior included; lightweight from-scratch implementation in the starter project.
+- Figma frames are the design source; pages mirror their spacing, colors, and typography.
+- Key components: progress summary card with progress ring, daily challenges section, finished challenges section, active challenge cards (e.g. "Plant based meal"), card-based layouts.
+- Bottom navigation with selectable items and visible selected-state feedback; "Active" is one destination.
+- Active page card actions: View details, Cancel, Done, and save interaction.
+- Navigation flows to Active page: (1) bottom nav Active tab, (2) homepage active overview click, (3) detail view redirect after adding a challenge.
+- Responsive behavior included; lightweight from-scratch implementation.
 
 ## Decisions, constraints & rationale
 
-- Starter project was empty; page built from scratch rather than extending existing components.
+- Starter project was empty; pages built from scratch rather than extending existing components.
 - Matched Figma design frames explicitly for layout and styling.
-- Production build verified successfully with no errors before completion.
+- Adding a challenge from the detail view redirects to the Active page (intentional UX flow).
+- Production build verified successfully with no errors after each feature addition.
 
 ## Open questions & assumptions
 
-- Challenge data is currently static/mock; backend or data-source integration not yet defined.
-- Additional Figma frames/screens may exist beyond the implemented page; scope of full app unclear.
-- Bottom navigation destinations and routing behavior beyond selected-state feedback are not yet specified.
+- Challenge data is static/mock; backend or data-source integration not yet defined.
+- Additional Figma frames/screens beyond implemented pages may exist; full app scope unclear.
+- Bottom nav destinations beyond Active (and selected-state feedback) not fully specified.
+- Routing implementation method (client-side router vs. state-based view switching) not explicitly confirmed.
