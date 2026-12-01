@@ -5,8 +5,8 @@ const supabase = import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPAB
   ? createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY)
   : null;
 
-function requireSupabase() {
-  if (!supabase) showToast('Challenges could not be loaded');
+function requireSupabase(message = 'Challenges could not be loaded') {
+  if (!supabase) showToast(message);
   return Boolean(supabase);
 }
 
@@ -58,6 +58,7 @@ const leadershipRows = [
 
 const app = document.querySelector('#root');
 let challengeProgress = { active: [], finished: [] };
+let dailyGoal = readLocalDailyGoal();
 let toastTimer;
 
 function escapeHtml(value) {
@@ -102,6 +103,53 @@ function replaceProgressRow(row) {
 
 function activeChallengeKeys() {
   return new Set(challengeProgress.active.map((challenge) => challenge.challenge_key));
+}
+
+function readLocalDailyGoal() {
+  const storedGoal = Number(localStorage.getItem('betterday-daily-goal'));
+  return storedGoal >= 1 && storedGoal <= 20 ? storedGoal : 5;
+}
+
+async function loadDailyGoal() {
+  if (!supabase) return;
+  const { data, error } = await supabase
+    .from('daily_goal_settings')
+    .select('target')
+    .eq('id', 1)
+    .maybeSingle();
+
+  if (error || !data || !Number.isInteger(data.target)) {
+    showToast('Daily goal could not be loaded');
+    return;
+  }
+
+  dailyGoal = data.target;
+  localStorage.setItem('betterday-daily-goal', String(dailyGoal));
+  renderHome();
+}
+
+async function saveDailyGoal(target) {
+  if (!supabase) {
+    dailyGoal = target;
+    localStorage.setItem('betterday-daily-goal', String(target));
+    return true;
+  }
+
+  const { data, error } = await supabase
+    .from('daily_goal_settings')
+    .update({ target, updated_at: new Date().toISOString() })
+    .eq('id', 1)
+    .select('target')
+    .maybeSingle();
+
+  if (error || !data || !Number.isInteger(data.target)) {
+    showToast('Daily goal could not be saved');
+    return false;
+  }
+
+  dailyGoal = data.target;
+  localStorage.setItem('betterday-daily-goal', String(dailyGoal));
+  return true;
 }
 
 async function loadChallengeProgress() {
@@ -200,8 +248,8 @@ async function redoChallenge(challengeId) {
 
 function renderHome() {
   const activeCount = challengeProgress.active.length;
-  const completedCount = Math.min(challengeProgress.finished.length, 5);
-  const progress = `${Math.round((completedCount / 5) * 100)}%`;
+  const completedCount = Math.min(challengeProgress.finished.length, dailyGoal);
+  const progress = `${Math.round((completedCount / dailyGoal) * 100)}%`; 
 
   app.innerHTML = `
     <main class="app-shell">
@@ -211,9 +259,9 @@ function renderHome() {
         <article class="summary-card active-overview" role="button" tabindex="0" aria-label="Open active challenges">
           <div class="card-heading"><span>Active challenges</span><span class="count-badge">${activeCount}</span></div>
           <div class="divider"></div>
-          <div class="progress-area"><div class="progress-ring" style="--progress: ${progress}"><div class="progress-inner"><strong>${completedCount}/5</strong><span>completed</span></div></div></div>
+          <div class="progress-area"><div class="progress-ring" style="--progress: ${progress}"><div class="progress-inner"><strong>${completedCount}/${dailyGoal}</strong><span>completed</span></div></div></div>
           <div class="divider lower-divider"></div>
-          <div class="goal-row"><div><span class="eyebrow">Daily goal</span><span class="goal-text">Complete 5 challenges</span></div><button class="icon-button" type="button" aria-label="View active challenges">${icons.arrow}</button></div>
+          <button class="goal-row goal-link" type="button" aria-label="Change daily goal"><div><span class="eyebrow">Daily goal</span><span class="goal-text">Complete ${dailyGoal} challenges</span></div><span class="icon-button" aria-hidden="true">${icons.arrow}</span></button>
         </article>
         <button class="section-card" type="button">Daily challenges</button>
         <button class="section-card" type="button">Finished challenges</button>
@@ -222,9 +270,76 @@ function renderHome() {
     </main>
   `;
   document.querySelector('.profile-chip').addEventListener('click', () => showToast('Profile selected'));
-  document.querySelector('.active-overview').addEventListener('click', renderActive);
+  document.querySelector('.active-overview').addEventListener('click', (event) => {
+    if (event.target.closest('.goal-link')) return;
+    renderActive();
+  });
+  document.querySelector('.goal-link').addEventListener('click', renderGoal);
   document.querySelectorAll('.section-card')[0].addEventListener('click', renderDaily);
   document.querySelectorAll('.section-card')[1].addEventListener('click', renderFinished);
+  bindNavigation();
+}
+
+function renderGoal() {
+  let selectedGoal = dailyGoal;
+
+  app.innerHTML = `
+    <main class="app-shell">
+      <section class="content goal-content" aria-label="Daily goal">
+        <h1>Daily goal</h1>
+        <p class="goal-intro">Choose a pace that feels motivating<br />and realistic for your day.</p>
+        <section class="goal-picker-card" aria-label="Choose your daily target">
+          <p class="goal-picker-label">Your daily target</p>
+          <div class="goal-stepper">
+            <button class="goal-adjust" type="button" data-change="-1" aria-label="Decrease daily goal">−</button>
+            <div class="goal-value-wrap"><strong id="goal-value">${selectedGoal}</strong><span>challenges</span></div>
+            <button class="goal-adjust" type="button" data-change="1" aria-label="Increase daily goal">+</button>
+          </div>
+          <div class="goal-options" role="group" aria-label="Suggested daily goals">
+            ${[3, 5, 7, 10].map((goal) => `<button class="goal-option ${goal === selectedGoal ? 'selected' : ''}" type="button" data-goal="${goal}" aria-pressed="${goal === selectedGoal}">${goal}</button>`).join('')}
+          </div>
+        </section>
+        <p class="goal-note">Your progress ring will gradually move from<br />light green to deep green as you get closer<br />to your goal.</p>
+        <button class="save-goal-button" type="button">Save goal</button>
+      </section>
+      ${navigationMarkup('Goals')}
+    </main>
+  `;
+
+  const value = document.querySelector('#goal-value');
+  const updateGoalDisplay = () => {
+    value.textContent = String(selectedGoal);
+    document.querySelectorAll('.goal-option').forEach((option) => {
+      const isSelected = Number(option.dataset.goal) === selectedGoal;
+      option.classList.toggle('selected', isSelected);
+      option.setAttribute('aria-pressed', String(isSelected));
+    });
+    document.querySelectorAll('.goal-adjust').forEach((button) => {
+      const change = Number(button.dataset.change);
+      button.disabled = (change < 0 && selectedGoal === 1) || (change > 0 && selectedGoal === 20);
+    });
+  };
+
+  document.querySelectorAll('.goal-adjust').forEach((button) => {
+    button.addEventListener('click', () => {
+      selectedGoal = Math.min(20, Math.max(1, selectedGoal + Number(button.dataset.change)));
+      updateGoalDisplay();
+    });
+  });
+  document.querySelectorAll('.goal-option').forEach((button) => {
+    button.addEventListener('click', () => {
+      selectedGoal = Number(button.dataset.goal);
+      updateGoalDisplay();
+    });
+  });
+  document.querySelector('.save-goal-button').addEventListener('click', async () => {
+    const didSave = await saveDailyGoal(selectedGoal);
+    if (didSave) {
+      renderHome();
+      showToast('Daily goal saved');
+    }
+  });
+  updateGoalDisplay();
   bindNavigation();
 }
 
@@ -384,6 +499,7 @@ function bindNavigation() {
       else if (label === 'Daily') renderDaily();
       else if (label === 'Active') renderActive();
       else if (label === 'Finished') renderFinished();
+      else if (label === 'Goals') renderGoal();
       else showToast(`${label} selected`);
     });
   });
@@ -420,4 +536,5 @@ function bindDailyInteractions() {
 }
 
 renderHome();
+loadDailyGoal();
 loadChallengeProgress();
