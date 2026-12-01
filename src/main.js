@@ -29,6 +29,18 @@ const challenges = [
 ];
 
 const activeChallenge = { title: 'Plant based meal' };
+const finishedChallenges = [
+  { title: 'Screen break', date: 'Nov 30, 2026' },
+  { title: 'Walk 30 minutes', date: 'Nov 30, 2026' }
+];
+const leadershipRows = [
+  ['26.', 'Nicola', '15'],
+  ['27.', 'sandro', '15'],
+  ['28.', 'Xavier', '12'],
+  ['29.', 'Alice', '9'],
+  ['30.', 'Luca', '9'],
+  ['31.', 'Olmo', '8']
+];
 const detailContent = {
   title: 'Bring a reusable water bottle',
   description: 'Fill a reusable bottle and carry it with you today instead of buying bottled water.',
@@ -66,6 +78,7 @@ function renderHome() {
   app.innerHTML = `
     <main class="app-shell">
       <section class="content home-content" aria-label="BetterDay home">
+        <button class="profile-chip" type="button">Naomi</button>
         <h1>BetterDay</h1>
         <article class="summary-card active-overview" role="button" tabindex="0" aria-label="Open active challenges">
           <div class="card-heading"><span>Active challenges</span><span class="count-badge">1</span></div>
@@ -80,9 +93,10 @@ function renderHome() {
       ${navigationMarkup('Home')}
     </main>
   `;
+  document.querySelector('.profile-chip').addEventListener('click', () => showToast('Profile selected'));
   document.querySelector('.active-overview').addEventListener('click', renderActive);
   document.querySelectorAll('.section-card')[0].addEventListener('click', renderDaily);
-  document.querySelectorAll('.section-card')[1].addEventListener('click', () => showToast('Finished challenges selected'));
+  document.querySelectorAll('.section-card')[1].addEventListener('click', renderFinished);
   bindNavigation();
 }
 
@@ -106,6 +120,55 @@ function renderDaily() {
     </main>
   `;
   bindDailyInteractions();
+  bindNavigation();
+}
+
+function renderFinished() {
+  app.innerHTML = `
+    <main class="app-shell">
+      <section class="content finished-content" aria-label="Finished challenges">
+        <h1>Finished Challenges</h1>
+        <div class="finished-list-card">
+          ${finishedChallenges.map((challenge) => `
+            <article class="finished-row">
+              <span class="finished-check">${icons.finished}</span>
+              <div class="finished-row-copy"><strong>${challenge.title}</strong><span>${challenge.date}</span></div>
+              <button class="bookmark-button" type="button" aria-label="Save ${challenge.title}">${icons.bookmark}</button>
+              <button class="redo-button" type="button">Redo</button>
+            </article>
+          `).join('')}
+        </div>
+        <h2 class="leadership-title">Challenges Leadership</h2>
+        <section class="leaderboard-card" aria-label="Challenges leadership">
+          <div class="leaderboard-tabs" role="tablist" aria-label="Leadership period">
+            <button class="leaderboard-tab selected" type="button" role="tab" aria-selected="true" data-period="day"><strong>D</strong><span>Day</span></button>
+            <button class="leaderboard-tab" type="button" role="tab" aria-selected="false" data-period="month"><strong>M</strong><span>Month</span></button>
+            <button class="leaderboard-tab" type="button" role="tab" aria-selected="false" data-period="year"><strong>Y</strong><span>Year</span></button>
+          </div>
+          <div class="leaderboard-heading"><span>Position</span><span>Pts.</span></div>
+          <div class="leaderboard-rows">
+            ${leadershipRows.map(([position, name, points]) => `
+              <div class="leaderboard-row ${name === 'sandro' ? 'current-user' : ''}"><span>${position} ${name}</span><strong>${points}</strong></div>
+            `).join('')}
+          </div>
+        </section>
+      </section>
+      ${navigationMarkup('Finished')}
+    </main>
+  `;
+  document.querySelectorAll('.redo-button').forEach((button) => {
+    button.addEventListener('click', () => showToast('Challenge added to your day'));
+  });
+  document.querySelectorAll('.leaderboard-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.leaderboard-tab').forEach((item) => {
+        const isSelected = item === tab;
+        item.classList.toggle('selected', isSelected);
+        item.setAttribute('aria-selected', String(isSelected));
+      });
+      showToast(`${tab.dataset.period} leadership selected`);
+    });
+  });
   bindNavigation();
 }
 
@@ -165,6 +228,7 @@ function bindNavigation() {
       if (label === 'Home') renderHome();
       else if (label === 'Daily') renderDaily();
       else if (label === 'Active') renderActive();
+      else if (label === 'Finished') renderFinished();
       else showToast(`${label} selected`);
     });
   });
