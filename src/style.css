@@ -63,7 +63,8 @@ h1 {
   cursor: pointer;
   transition: background .2s ease, color .2s ease;
 }
-.saved-filter:hover, .saved-filter:focus-visible { color: var(--teal); background: #f4fafb; outline: none; }
+.saved-filter:hover, .saved-filter:focus-visible, .saved-filter.active { color: var(--teal); background: #f4fafb; outline: none; }
+.empty-saved { margin: 12px 16px; color: var(--muted); font-size: 16px; line-height: 1.5; }
 .saved-filter svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .remaining { color: var(--muted); font-size: 14px; }
 .remaining strong { font-weight: 500; }

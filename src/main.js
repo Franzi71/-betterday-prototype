@@ -38,6 +38,7 @@ const detailContent = {
 };
 
 const app = document.querySelector('#root');
+const savedChallengeIndexes = new Set();
 let toastTimer;
 
 function navigationMarkup(selectedLabel) {
@@ -86,26 +87,30 @@ function renderHome() {
   bindNavigation();
 }
 
-function renderDaily() {
+function renderDaily(showSavedOnly = false) {
+  const visibleChallenges = challenges
+    .map((challenge, index) => ({ challenge, index }))
+    .filter(({ index }) => !showSavedOnly || savedChallengeIndexes.has(index));
+
   app.innerHTML = `
     <main class="app-shell">
       <section class="content" aria-label="Daily challenges">
         <h1>Daily challenges</h1>
         <p class="intro">Choose a challenge<br />for your day.</p>
-        <div class="challenge-meta"><button class="saved-filter" type="button">${icons.bookmark}<span>Saved 1</span></button><span class="remaining"><strong id="remaining-count">9</strong> remaining today</span></div>
+        <div class="challenge-meta"><button class="saved-filter ${showSavedOnly ? 'active' : ''}" type="button">${icons.bookmark}<span>Saved ${savedChallengeIndexes.size}</span></button><span class="remaining"><strong id="remaining-count">9</strong> remaining today</span></div>
         <div class="challenge-list">
-          ${challenges.map((challenge, index) => `
+          ${visibleChallenges.length > 0 ? visibleChallenges.map(({ challenge, index }) => `
             <article class="challenge-card" data-index="${index}">
-              <div class="challenge-topline"><h2>${challenge.title}</h2><span class="points">${challenge.points}</span><button class="bookmark-button" type="button" aria-label="Save ${challenge.title}">${icons.bookmark}</button></div>
+              <div class="challenge-topline"><h2>${challenge.title}</h2><span class="points">${challenge.points}</span><button class="bookmark-button ${savedChallengeIndexes.has(index) ? 'saved' : ''}" type="button" aria-label="${savedChallengeIndexes.has(index) ? 'Remove' : 'Save'} ${challenge.title}">${icons.bookmark}</button></div>
               <div class="challenge-actions"><button class="details-button" type="button">View details</button><button class="add-button" type="button">Add challenge</button></div>
             </article>
-          `).join('')}
+          `).join('') : '<p class="empty-saved">No saved challenges yet. Tap the bookmark on a challenge to save it here.</p>'}
         </div>
       </section>
       ${navigationMarkup('Daily')}
     </main>
   `;
-  bindDailyInteractions();
+  bindDailyInteractions(showSavedOnly);
   bindNavigation();
 }
 
@@ -170,16 +175,19 @@ function bindNavigation() {
   });
 }
 
-function bindDailyInteractions() {
-  document.querySelector('.saved-filter').addEventListener('click', () => showToast('Showing saved challenges'));
+function bindDailyInteractions(showSavedOnly) {
+  document.querySelector('.saved-filter').addEventListener('click', () => renderDaily(!showSavedOnly));
   document.querySelectorAll('.challenge-card').forEach((card) => {
+    const challengeIndex = Number(card.dataset.index);
     const title = card.querySelector('h2').textContent;
     const addButton = card.querySelector('.add-button');
     const bookmarkButton = card.querySelector('.bookmark-button');
     card.querySelector('.details-button').addEventListener('click', renderDetail);
     bookmarkButton.addEventListener('click', () => {
-      bookmarkButton.classList.toggle('saved');
-      showToast(bookmarkButton.classList.contains('saved') ? 'Challenge saved' : 'Challenge removed from saved');
+      if (savedChallengeIndexes.has(challengeIndex)) savedChallengeIndexes.delete(challengeIndex);
+      else savedChallengeIndexes.add(challengeIndex);
+      renderDaily(showSavedOnly);
+      showToast(savedChallengeIndexes.has(challengeIndex) ? 'Challenge saved' : 'Challenge removed from saved');
     });
     addButton.addEventListener('click', () => {
       if (addButton.classList.contains('added')) return;
