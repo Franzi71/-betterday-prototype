@@ -1,4 +1,7 @@
+import { createClient } from '@supabase/supabase-js';
 import './style.css';
+
+const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
 
 const icons = {
   home: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3.5 10.5 8.5-7 8.5 7v9a1 1 0 0 1-1 1h-5v-6h-5v6H4.5a1 1 0 0 1-1-1z"/></svg>',
@@ -23,16 +26,20 @@ const navItems = [
 ];
 
 const challenges = [
-  { title: 'Take the stairs today', points: '+2' },
-  { title: 'Turn off unused lights', points: '+1' },
-  { title: 'Spend ten minutes in nature', points: '+1' }
+  { key: 'take-stairs-today', title: 'Take the stairs today', points: 2 },
+  { key: 'turn-off-unused-lights', title: 'Turn off unused lights', points: 1 },
+  { key: 'spend-ten-minutes-in-nature', title: 'Spend ten minutes in nature', points: 1 }
 ];
 
-const activeChallenge = { title: 'Plant based meal' };
-const finishedChallenges = [
-  { title: 'Screen break', date: 'Nov 30, 2026' },
-  { title: 'Walk 30 minutes', date: 'Nov 30, 2026' }
-];
+const detailContent = {
+  key: 'reusable-water-bottle',
+  title: 'Bring a reusable water bottle',
+  description: 'Fill a reusable bottle and carry it with you today instead of buying bottled water.',
+  points: 1,
+  impact: 'Using a reusable bottle helps reduce single-use plastic waste and keeps a small habit going all day.',
+  info: 'Choose a bottle you already have, fill it before you leave, and keep it somewhere easy to reach.'
+};
+
 const leadershipRows = [
   ['26.', 'Nicola', '15'],
   ['27.', 'sandro', '15'],
@@ -41,17 +48,19 @@ const leadershipRows = [
   ['30.', 'Luca', '9'],
   ['31.', 'Olmo', '8']
 ];
-const detailContent = {
-  title: 'Bring a reusable water bottle',
-  description: 'Fill a reusable bottle and carry it with you today instead of buying bottled water.',
-  points: '+1 point',
-  impact: 'Using a reusable bottle helps reduce single-use plastic waste and keeps a small habit going all day.',
-  info: 'Choose a bottle you already have, fill it before you leave, and keep it somewhere easy to reach.'
-};
 
 const app = document.querySelector('#root');
-const savedChallengeIndexes = new Set();
+let challengeProgress = { active: [], finished: [] };
 let toastTimer;
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;');
+}
 
 function navigationMarkup(selectedLabel) {
   return `
@@ -69,22 +78,128 @@ function navigationMarkup(selectedLabel) {
 
 function showToast(message) {
   const toast = document.querySelector('.toast');
+  if (!toast) return;
   toast.textContent = message;
   toast.classList.add('visible');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('visible'), 1800);
 }
 
+function replaceProgressRow(row) {
+  const allRows = [...challengeProgress.active, ...challengeProgress.finished].filter((item) => item.id !== row.id && item.challenge_key !== row.challenge_key);
+  challengeProgress = {
+    active: [...allRows.filter((item) => item.status === 'active'), ...(row.status === 'active' ? [row] : [])],
+    finished: [...allRows.filter((item) => item.status === 'finished'), ...(row.status === 'finished' ? [row] : [])]
+  };
+}
+
+function activeChallengeKeys() {
+  return new Set(challengeProgress.active.map((challenge) => challenge.challenge_key));
+}
+
+async function loadChallengeProgress() {
+  const { data, error } = await supabase
+    .from('challenge_progress')
+    .select('id, challenge_key, title, points, status, added_at, finished_at')
+    .order('added_at', { ascending: false });
+
+  if (error || !Array.isArray(data)) {
+    showToast('Challenges could not be loaded');
+    return;
+  }
+
+  challengeProgress = {
+    active: data.filter((challenge) => challenge.status === 'active'),
+    finished: data.filter((challenge) => challenge.status === 'finished')
+  };
+  renderHome();
+}
+
+async function saveChallenge(challenge) {
+  const existing = [...challengeProgress.active, ...challengeProgress.finished].find((item) => item.challenge_key === challenge.key);
+  const query = existing
+    ? supabase
+        .from('challenge_progress')
+        .update({ status: 'active', finished_at: null, title: challenge.title, points: challenge.points })
+        .eq('id', existing.id)
+    : supabase
+        .from('challenge_progress')
+        .insert({ challenge_key: challenge.key, title: challenge.title, points: challenge.points, status: 'active' });
+  const { data, error } = await query.select('id, challenge_key, title, points, status, added_at, finished_at').maybeSingle();
+
+  if (error || !data) {
+    showToast('Challenge could not be added');
+    return false;
+  }
+
+  replaceProgressRow(data);
+  return true;
+}
+
+async function finishChallenge(challengeId) {
+  const { data, error } = await supabase
+    .from('challenge_progress')
+    .update({ status: 'finished', finished_at: new Date().toISOString() })
+    .eq('id', challengeId)
+    .eq('status', 'active')
+    .select('id, challenge_key, title, points, status, added_at, finished_at')
+    .maybeSingle();
+
+  if (error || !data) {
+    showToast('Challenge could not be completed');
+    return;
+  }
+
+  replaceProgressRow(data);
+  renderFinished();
+  showToast('Challenge marked as finished');
+}
+
+async function cancelChallenge(challengeId) {
+  const { error } = await supabase.from('challenge_progress').delete().eq('id', challengeId);
+  if (error) {
+    showToast('Challenge could not be cancelled');
+    return;
+  }
+
+  challengeProgress.active = challengeProgress.active.filter((challenge) => challenge.id !== challengeId);
+  renderActive();
+  showToast('Challenge cancelled');
+}
+
+async function redoChallenge(challengeId) {
+  const { data, error } = await supabase
+    .from('challenge_progress')
+    .update({ status: 'active', finished_at: null })
+    .eq('id', challengeId)
+    .eq('status', 'finished')
+    .select('id, challenge_key, title, points, status, added_at, finished_at')
+    .maybeSingle();
+
+  if (error || !data) {
+    showToast('Challenge could not be added again');
+    return;
+  }
+
+  replaceProgressRow(data);
+  renderActive();
+  showToast('Challenge added to your day');
+}
+
 function renderHome() {
+  const activeCount = challengeProgress.active.length;
+  const completedCount = Math.min(challengeProgress.finished.length, 5);
+  const progress = `${Math.round((completedCount / 5) * 100)}%`;
+
   app.innerHTML = `
     <main class="app-shell">
       <section class="content home-content" aria-label="BetterDay home">
         <button class="profile-chip" type="button">Naomi</button>
         <h1>BetterDay</h1>
         <article class="summary-card active-overview" role="button" tabindex="0" aria-label="Open active challenges">
-          <div class="card-heading"><span>Active challenges</span><span class="count-badge">1</span></div>
+          <div class="card-heading"><span>Active challenges</span><span class="count-badge">${activeCount}</span></div>
           <div class="divider"></div>
-          <div class="progress-area"><div class="progress-ring"><div class="progress-inner"><strong>2/5</strong><span>completed</span></div></div></div>
+          <div class="progress-area"><div class="progress-ring" style="--progress: ${progress}"><div class="progress-inner"><strong>${completedCount}/5</strong><span>completed</span></div></div></div>
           <div class="divider lower-divider"></div>
           <div class="goal-row"><div><span class="eyebrow">Daily goal</span><span class="goal-text">Complete 5 challenges</span></div><button class="icon-button" type="button" aria-label="View active challenges">${icons.arrow}</button></div>
         </article>
@@ -101,30 +216,33 @@ function renderHome() {
   bindNavigation();
 }
 
-function renderDaily(showSavedOnly = false) {
-  const visibleChallenges = challenges
-    .map((challenge, index) => ({ challenge, index }))
-    .filter(({ index }) => !showSavedOnly || savedChallengeIndexes.has(index));
+function renderDaily() {
+  const savedChallengeKeys = activeChallengeKeys();
+  const addedCount = challenges.filter((challenge) => savedChallengeKeys.has(challenge.key)).length;
+  const remainingCount = Math.max(0, 9 - addedCount);
 
   app.innerHTML = `
     <main class="app-shell">
       <section class="content" aria-label="Daily challenges">
         <h1>Daily challenges</h1>
         <p class="intro">Choose a challenge<br />for your day.</p>
-        <div class="challenge-meta"><button class="saved-filter ${showSavedOnly ? 'active' : ''}" type="button">${icons.bookmark}<span>Saved ${savedChallengeIndexes.size}</span></button><span class="remaining"><strong id="remaining-count">9</strong> remaining today</span></div>
+        <div class="challenge-meta"><button class="saved-filter" type="button">${icons.bookmark}<span>Saved ${challengeProgress.active.length}</span></button><span class="remaining"><strong id="remaining-count">${remainingCount}</strong> remaining today</span></div>
         <div class="challenge-list">
-          ${visibleChallenges.length > 0 ? visibleChallenges.map(({ challenge, index }) => `
-            <article class="challenge-card" data-index="${index}">
-              <div class="challenge-topline"><h2>${challenge.title}</h2><span class="points">${challenge.points}</span><button class="bookmark-button ${savedChallengeIndexes.has(index) ? 'saved' : ''}" type="button" aria-label="${savedChallengeIndexes.has(index) ? 'Remove' : 'Save'} ${challenge.title}">${icons.bookmark}</button></div>
-              <div class="challenge-actions"><button class="details-button" type="button">View details</button><button class="add-button" type="button">Add challenge</button></div>
-            </article>
-          `).join('') : '<p class="empty-saved">No saved challenges yet. Tap the bookmark on a challenge to save it here.</p>'}
+          ${challenges.map((challenge, index) => {
+            const isAdded = savedChallengeKeys.has(challenge.key);
+            return `
+              <article class="challenge-card" data-index="${index}">
+                <div class="challenge-topline"><h2>${challenge.title}</h2><span class="points">+${challenge.points}</span><button class="bookmark-button" type="button" aria-label="Save ${challenge.title}">${icons.bookmark}</button></div>
+                <div class="challenge-actions"><button class="details-button" type="button">View details</button><button class="add-button ${isAdded ? 'added' : ''}" type="button" aria-pressed="${isAdded}">${isAdded ? 'Added' : 'Add challenge'}</button></div>
+              </article>
+            `;
+          }).join('')}
         </div>
       </section>
       ${navigationMarkup('Daily')}
     </main>
   `;
-  bindDailyInteractions(showSavedOnly);
+  bindDailyInteractions();
   bindNavigation();
 }
 
@@ -134,14 +252,14 @@ function renderFinished() {
       <section class="content finished-content" aria-label="Finished challenges">
         <h1>Finished Challenges</h1>
         <div class="finished-list-card">
-          ${finishedChallenges.map((challenge) => `
+          ${challengeProgress.finished.length > 0 ? challengeProgress.finished.map((challenge) => `
             <article class="finished-row">
               <span class="finished-check">${icons.finished}</span>
-              <div class="finished-row-copy"><strong>${challenge.title}</strong><span>${challenge.date}</span></div>
-              <button class="bookmark-button" type="button" aria-label="Save ${challenge.title}">${icons.bookmark}</button>
-              <button class="redo-button" type="button">Redo</button>
+              <div class="finished-row-copy"><strong>${escapeHtml(challenge.title)}</strong><span>${new Date(challenge.finished_at || challenge.added_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span></div>
+              <button class="bookmark-button" type="button" aria-label="Save ${escapeHtml(challenge.title)}">${icons.bookmark}</button>
+              <button class="redo-button" type="button" data-id="${challenge.id}">Redo</button>
             </article>
-          `).join('')}
+          `).join('') : '<p class="empty-state">Complete a challenge and it will appear here.</p>'}
         </div>
         <h2 class="leadership-title">Challenges Leadership</h2>
         <section class="leaderboard-card" aria-label="Challenges leadership">
@@ -162,7 +280,7 @@ function renderFinished() {
     </main>
   `;
   document.querySelectorAll('.redo-button').forEach((button) => {
-    button.addEventListener('click', () => showToast('Challenge added to your day'));
+    button.addEventListener('click', () => redoChallenge(button.dataset.id));
   });
   document.querySelectorAll('.leaderboard-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
@@ -182,33 +300,50 @@ function renderActive() {
     <main class="app-shell">
       <section class="content active-content" aria-label="Active challenges">
         <h1>Your Challenges</h1>
-        <article class="active-card">
-          <div class="active-title-row"><h2>${activeChallenge.title}</h2><button class="bookmark-button" type="button" aria-label="Save ${activeChallenge.title}">${icons.bookmark}</button></div>
-          <button class="active-details" type="button">View details</button>
-          <div class="active-actions"><button class="cancel-button" type="button">Cancel</button><button class="done-button" type="button">Done</button></div>
-        </article>
+        <div class="active-list">
+          ${challengeProgress.active.length > 0 ? challengeProgress.active.map((challenge) => `
+            <article class="active-card" data-id="${challenge.id}">
+              <div class="active-title-row"><h2>${escapeHtml(challenge.title)}</h2><button class="bookmark-button" type="button" aria-label="Save ${escapeHtml(challenge.title)}">${icons.bookmark}</button></div>
+              <button class="active-details" type="button">View details</button>
+              <div class="active-actions"><button class="cancel-button" type="button">Cancel</button><button class="done-button" type="button">Done</button></div>
+            </article>
+          `).join('') : '<p class="empty-state">Add a daily challenge to see it here.</p>'}
+        </div>
       </section>
       ${navigationMarkup('Active')}
     </main>
   `;
-  document.querySelector('.active-details').addEventListener('click', renderDetail);
-  document.querySelector('.cancel-button').addEventListener('click', () => showToast('Challenge cancelled'));
-  document.querySelector('.done-button').addEventListener('click', () => showToast('Challenge marked as done'));
-  document.querySelector('.active-card .bookmark-button').addEventListener('click', (event) => {
-    event.currentTarget.classList.toggle('saved');
-    showToast(event.currentTarget.classList.contains('saved') ? 'Challenge saved' : 'Challenge removed from saved');
+  document.querySelectorAll('.active-card').forEach((card) => {
+    const challenge = challengeProgress.active.find((item) => item.id === card.dataset.id);
+    card.querySelector('.active-details').addEventListener('click', () => renderDetail(challenge?.challenge_key));
+    card.querySelector('.cancel-button').addEventListener('click', () => cancelChallenge(card.dataset.id));
+    card.querySelector('.done-button').addEventListener('click', () => finishChallenge(card.dataset.id));
+    card.querySelector('.bookmark-button').addEventListener('click', (event) => {
+      event.currentTarget.classList.toggle('saved');
+      showToast(event.currentTarget.classList.contains('saved') ? 'Challenge saved' : 'Challenge removed from saved');
+    });
   });
   bindNavigation();
 }
 
-function renderDetail() {
+function getDetailForChallenge(challengeKey) {
+  const challenge = challenges.find((item) => item.key === challengeKey);
+  if (!challengeKey || challengeKey === detailContent.key) return detailContent;
+  if (challenge) return { ...detailContent, key: challenge.key, title: challenge.title, points: challenge.points };
+  const activeChallenge = challengeProgress.active.find((item) => item.challenge_key === challengeKey);
+  if (activeChallenge) return { ...detailContent, key: activeChallenge.challenge_key, title: activeChallenge.title, points: activeChallenge.points };
+  return detailContent;
+}
+
+function renderDetail(challengeKey) {
+  const content = getDetailForChallenge(challengeKey);
   app.innerHTML = `
     <main class="app-shell detail-shell">
       <section class="content detail-content" aria-label="Challenge details">
-        <div class="detail-heading"><button class="back-button" type="button" aria-label="Back to daily challenges">${icons.back}</button><h1>${detailContent.title}</h1></div>
-        <p class="detail-description">${detailContent.description}</p>
-        <div class="detail-points"><strong>${detailContent.points}</strong><span>when this challenge is completed</span></div>
-        <div class="accordion-list"><div class="accordion-item"><button class="accordion-trigger" type="button" aria-expanded="false"><span>Environmental impact</span>${icons.chevron}</button><p class="accordion-copy">${detailContent.impact}</p></div><div class="accordion-item"><button class="accordion-trigger" type="button" aria-expanded="false"><span>More info</span>${icons.chevron}</button><p class="accordion-copy">${detailContent.info}</p></div></div>
+        <div class="detail-heading"><button class="back-button" type="button" aria-label="Back to daily challenges">${icons.back}</button><h1>${escapeHtml(content.title)}</h1></div>
+        <p class="detail-description">${escapeHtml(content.description)}</p>
+        <div class="detail-points"><strong>+${content.points} point${content.points === 1 ? '' : 's'}</strong><span>when this challenge is completed</span></div>
+        <div class="accordion-list"><div class="accordion-item"><button class="accordion-trigger" type="button" aria-expanded="false"><span>Environmental impact</span>${icons.chevron}</button><p class="accordion-copy">${escapeHtml(content.impact)}</p></div><div class="accordion-item"><button class="accordion-trigger" type="button" aria-expanded="false"><span>More info</span>${icons.chevron}</button><p class="accordion-copy">${escapeHtml(content.info)}</p></div></div>
         <button class="challenge-added" type="button">Challenge added</button>
       </section>
       ${navigationMarkup('Daily')}
@@ -222,7 +357,10 @@ function renderDetail() {
       trigger.setAttribute('aria-expanded', String(isOpen));
     });
   });
-  document.querySelector('.challenge-added').addEventListener('click', renderActive);
+  document.querySelector('.challenge-added').addEventListener('click', async () => {
+    const didSave = await saveChallenge(content);
+    if (didSave) renderActive();
+  });
   bindNavigation();
 }
 
@@ -239,30 +377,35 @@ function bindNavigation() {
   });
 }
 
-function bindDailyInteractions(showSavedOnly) {
-  document.querySelector('.saved-filter').addEventListener('click', () => renderDaily(!showSavedOnly));
+function bindDailyInteractions() {
+  document.querySelector('.saved-filter').addEventListener('click', () => showToast('Showing active challenges'));
   document.querySelectorAll('.challenge-card').forEach((card) => {
-    const challengeIndex = Number(card.dataset.index);
-    const title = card.querySelector('h2').textContent;
+    const challenge = challenges[Number(card.dataset.index)];
     const addButton = card.querySelector('.add-button');
     const bookmarkButton = card.querySelector('.bookmark-button');
-    card.querySelector('.details-button').addEventListener('click', renderDetail);
+    card.querySelector('.details-button').addEventListener('click', () => renderDetail(challenge.key));
     bookmarkButton.addEventListener('click', () => {
-      if (savedChallengeIndexes.has(challengeIndex)) savedChallengeIndexes.delete(challengeIndex);
-      else savedChallengeIndexes.add(challengeIndex);
-      renderDaily(showSavedOnly);
-      showToast(savedChallengeIndexes.has(challengeIndex) ? 'Challenge saved' : 'Challenge removed from saved');
+      bookmarkButton.classList.toggle('saved');
+      showToast(bookmarkButton.classList.contains('saved') ? 'Challenge saved' : 'Challenge removed from saved');
     });
-    addButton.addEventListener('click', () => {
+    addButton.addEventListener('click', async () => {
       if (addButton.classList.contains('added')) return;
-      addButton.classList.add('added');
-      addButton.textContent = 'Added';
-      addButton.setAttribute('aria-pressed', 'true');
-      const remainingCount = document.querySelector('#remaining-count');
-      remainingCount.textContent = String(Number(remainingCount.textContent) - 1);
-      showToast(`${title} added to your day`);
+      addButton.disabled = true;
+      const didSave = await saveChallenge(challenge);
+      if (didSave) {
+        addButton.classList.add('added');
+        addButton.textContent = 'Added';
+        addButton.setAttribute('aria-pressed', 'true');
+        const remainingCount = document.querySelector('#remaining-count');
+        remainingCount.textContent = String(Math.max(0, Number(remainingCount.textContent) - 1));
+        document.querySelector('.saved-filter span').textContent = `Saved ${challengeProgress.active.length}`;
+        showToast(`${challenge.title} added to your day`);
+      } else {
+        addButton.disabled = false;
+      }
     });
   });
 }
 
 renderHome();
+loadChallengeProgress();
