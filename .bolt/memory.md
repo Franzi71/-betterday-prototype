@@ -5,6 +5,7 @@
 - BetterDay: a daily-challenge / wellness-style web app tracking daily, active, and completed challenges with progress summaries.
 - Audience: end users completing challenges and visualizing progress.
 - Multi-page app: homepage (daily + finished), Active challenges page, challenge detail view.
+- New flow in progress: mobile activity-logging flow (log an activity), starting from the home screen; more screens pending.
 
 ## Brand personality & voice
 
@@ -12,12 +13,13 @@
 
 ## Visual design & UX direction
 
-- Figma frames are the design source; pages mirror their spacing, colors, and typography.
+- Figma frames/slides are the design source; pages mirror their spacing, colors, and typography.
 - Key components: progress summary card with progress ring, daily challenges section, finished challenges section, active challenge cards (e.g. "Plant based meal"), card-based layouts.
 - Bottom navigation with selectable items and visible selected-state feedback; "Active" is one destination.
 - Active page card actions: View details, Cancel, Done, and save interaction.
 - Navigation flows to Active page: (1) bottom nav Active tab, (2) homepage active overview click, (3) detail view redirect after adding a challenge.
 - Responsive behavior included; lightweight from-scratch implementation.
+- Activity-logging flow: mobile-first, begins on home screen; subsequent screens and interactions to be wired as slides arrive.
 
 ## Decisions, constraints & rationale
 
@@ -32,3 +34,4 @@
 - Additional Figma frames/screens beyond implemented pages may exist; full app scope unclear.
 - Bottom nav destinations beyond Active (and selected-state feedback) not fully specified.
 - Routing implementation method (client-side router vs. state-based view switching) not explicitly confirmed.
+- Activity-logging flow steps and destinations beyond the home screen not yet specified; awaiting additional slides.
