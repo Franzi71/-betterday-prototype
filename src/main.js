@@ -1,7 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
 import './style.css';
 
-const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
+const supabase = import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY
+  ? createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY)
+  : null;
+
+function requireSupabase() {
+  if (!supabase) showToast('Challenges could not be loaded');
+  return Boolean(supabase);
+}
 
 const icons = {
   home: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3.5 10.5 8.5-7 8.5 7v9a1 1 0 0 1-1 1h-5v-6h-5v6H4.5a1 1 0 0 1-1-1z"/></svg>',
@@ -98,6 +105,7 @@ function activeChallengeKeys() {
 }
 
 async function loadChallengeProgress() {
+  if (!requireSupabase()) return;
   const { data, error } = await supabase
     .from('challenge_progress')
     .select('id, challenge_key, title, points, status, added_at, finished_at')
@@ -116,6 +124,7 @@ async function loadChallengeProgress() {
 }
 
 async function saveChallenge(challenge) {
+  if (!requireSupabase()) return false;
   const existing = [...challengeProgress.active, ...challengeProgress.finished].find((item) => item.challenge_key === challenge.key);
   const query = existing
     ? supabase
@@ -137,6 +146,7 @@ async function saveChallenge(challenge) {
 }
 
 async function finishChallenge(challengeId) {
+  if (!requireSupabase()) return;
   const { data, error } = await supabase
     .from('challenge_progress')
     .update({ status: 'finished', finished_at: new Date().toISOString() })
@@ -156,6 +166,7 @@ async function finishChallenge(challengeId) {
 }
 
 async function cancelChallenge(challengeId) {
+  if (!requireSupabase()) return;
   const { error } = await supabase.from('challenge_progress').delete().eq('id', challengeId);
   if (error) {
     showToast('Challenge could not be cancelled');
@@ -168,6 +179,7 @@ async function cancelChallenge(challengeId) {
 }
 
 async function redoChallenge(challengeId) {
+  if (!requireSupabase()) return;
   const { data, error } = await supabase
     .from('challenge_progress')
     .update({ status: 'active', finished_at: null })
