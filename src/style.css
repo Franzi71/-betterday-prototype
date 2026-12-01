@@ -184,23 +184,6 @@ h1 {
 
 .home-content { position: relative; padding-top: 96px; }
 .home-content h1 { margin-bottom: 49px; text-align: center; font-size: clamp(36px, 8vw, 52px); }
-.profile-chip {
-  position: absolute;
-  top: 19px;
-  left: 0;
-  min-width: 94px;
-  height: 41px;
-  padding: 0 14px;
-  color: var(--ink);
-  border: 1px solid #d9d9d9;
-  border-radius: 4px;
-  background: #f6f6f6;
-  box-shadow: 0 3px 8px rgba(48, 50, 54, .12);
-  font-size: 20px;
-  cursor: pointer;
-  transition: background .2s ease, transform .2s ease;
-}
-.profile-chip:hover, .profile-chip:focus-visible { background: #fff; transform: translateY(-1px); outline: none; }
 .summary-card {
   padding: 27px 28px 25px;
   border: 1px solid var(--line);
@@ -359,4 +342,36 @@ h1 {
   .goal-picker-card { margin-left: -2px; margin-right: -2px; padding: 29px 24px 34px; }
   .goal-note { margin-top: 31px; }
   .save-goal-button { margin-top: 29px; }
+}
+
+.profile-content { padding-top: 96px; }
+.profile-content h1 { margin-bottom: 24px; text-align: center; }
+.profile-card, .friends-card { border: 1px solid var(--line); border-radius: 34px; background: #fff; }
+.profile-card { padding: 25px 24px 15px; }
+.profile-form { display: grid; gap: 7px; }
+.profile-field { display: grid; gap: 7px; color: var(--muted); font-size: 16px; }
+.profile-field input, .friend-form input { width: 100%; height: 48px; padding: 0 15px; color: var(--ink); border: 1px solid #d7e3e5; border-radius: 17px; background: #fcfdfd; font-size: 18px; outline: none; transition: border-color .2s ease, box-shadow .2s ease; }
+.profile-field input:focus, .friend-form input:focus { border-color: #8ec8d5; box-shadow: 0 0 0 3px rgba(142, 200, 213, .18); }
+.profile-save-button { width: 100%; height: 51px; margin-top: 14px; color: #0c5361; border: 1px solid #80beca; border-radius: 27px; background: var(--button-teal); font-size: 18px; font-weight: 600; cursor: pointer; transition: filter .2s ease, transform .2s ease; }
+.profile-save-button:hover, .profile-save-button:focus-visible { filter: brightness(.97); transform: translateY(-1px); outline: none; }
+.friends-card { margin-top: 22px; padding: 20px 24px 12px; }
+.friends-card h2 { display: flex; align-items: center; justify-content: space-between; margin: 0 0 18px; color: var(--ink); font-size: 22px; font-weight: 400; }
+.friends-card h2 span { display: grid; place-items: center; width: 31px; height: 31px; color: var(--teal); border-radius: 50%; background: var(--soft-teal); font-size: 15px; }
+.friend-form { display: flex; align-items: center; gap: 8px; }
+.friend-form input { height: 49px; min-width: 0; flex: 1; }
+.friend-form input::placeholder { color: #9ca9ad; }
+.friend-form button { height: 49px; padding: 0 18px; color: var(--teal); border: 0; border-radius: 25px; background: var(--soft-teal); font-size: 16px; cursor: pointer; transition: filter .2s ease, transform .2s ease; }
+.friend-form button:hover, .friend-form button:focus-visible { filter: brightness(.97); transform: translateY(-1px); outline: none; }
+.friends-list { margin-top: 12px; }
+.friend-row { display: flex; align-items: center; justify-content: space-between; min-height: 49px; border-top: 1px solid var(--line); }
+.friend-row > div { display: grid; gap: 1px; }
+.friend-row strong { color: var(--ink); font-size: 18px; font-weight: 400; }
+.friend-row span { color: var(--muted); font-size: 14px; }
+.remove-friend-button { padding: 8px 0 8px 12px; color: #b82f37; border: 0; background: transparent; font-size: 14px; cursor: pointer; }
+.remove-friend-button:hover, .remove-friend-button:focus-visible { color: #8d2027; text-decoration: underline; outline: none; }
+
+@media (min-width: 520px) {
+  .profile-content { padding-left: 30px; padding-right: 30px; }
+  .profile-card { padding-left: 24px; padding-right: 24px; }
+  .friends-card { margin-top: 24px; }
 }

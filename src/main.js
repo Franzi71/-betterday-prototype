@@ -56,9 +56,18 @@ const leadershipRows = [
   ['31.', 'Olmo', '8']
 ];
 
+const defaultProfile = { name: 'Sandro', username: 'sandro', email: '' };
+const defaultFriends = [
+  { id: 'nicola', display_name: 'Nicola', username: 'nicola' },
+  { id: 'xavier', display_name: 'Xavier', username: 'xavier' },
+  { id: 'alice', display_name: 'Alice', username: 'alice' }
+];
+
 const app = document.querySelector('#root');
 let challengeProgress = { active: [], finished: [] };
 let dailyGoal = readLocalDailyGoal();
+let profileData = readLocalProfile();
+let friends = readLocalFriends();
 let toastTimer;
 
 function escapeHtml(value) {
@@ -110,6 +119,38 @@ function readLocalDailyGoal() {
   return storedGoal >= 1 && storedGoal <= 20 ? storedGoal : 5;
 }
 
+function readLocalProfile() {
+  try {
+    const storedProfile = JSON.parse(localStorage.getItem('betterday-profile') || 'null');
+    if (storedProfile && typeof storedProfile.name === 'string' && typeof storedProfile.username === 'string' && typeof storedProfile.email === 'string') {
+      return storedProfile;
+    }
+  } catch {
+    return { ...defaultProfile };
+  }
+  return { ...defaultProfile };
+}
+
+function readLocalFriends() {
+  try {
+    const storedFriends = JSON.parse(localStorage.getItem('betterday-friends') || 'null');
+    if (Array.isArray(storedFriends) && storedFriends.every((friend) => friend && typeof friend.id === 'string' && typeof friend.display_name === 'string' && typeof friend.username === 'string')) {
+      return storedFriends;
+    }
+  } catch {
+    return defaultFriends.map((friend) => ({ ...friend }));
+  }
+  return defaultFriends.map((friend) => ({ ...friend }));
+}
+
+function saveLocalProfile() {
+  localStorage.setItem('betterday-profile', JSON.stringify(profileData));
+}
+
+function saveLocalFriends() {
+  localStorage.setItem('betterday-friends', JSON.stringify(friends));
+}
+
 async function loadDailyGoal() {
   if (!supabase) return;
   const { data, error } = await supabase
@@ -149,6 +190,102 @@ async function saveDailyGoal(target) {
 
   dailyGoal = data.target;
   localStorage.setItem('betterday-daily-goal', String(dailyGoal));
+  return true;
+}
+
+async function loadProfileData() {
+  if (!supabase) return;
+  const [{ data: profile, error: profileError }, { data: friendRows, error: friendsError }] = await Promise.all([
+    supabase.from('profile_settings').select('name, username, email').eq('id', 1).maybeSingle(),
+    supabase.from('profile_friends').select('id, display_name, username').order('added_at', { ascending: true })
+  ]);
+
+  if (profileError || friendsError || !profile || !Array.isArray(friendRows)) {
+    showToast('Profile could not be loaded');
+    return;
+  }
+
+  profileData = { name: profile.name, username: profile.username, email: profile.email };
+  friends = friendRows;
+  saveLocalProfile();
+  saveLocalFriends();
+  if (document.querySelector('.profile-content')) renderProfile();
+}
+
+async function saveProfile(nextProfile) {
+  if (!nextProfile.name || !nextProfile.username) {
+    showToast('Name and username are required');
+    return false;
+  }
+
+  if (!supabase) {
+    profileData = nextProfile;
+    saveLocalProfile();
+    return true;
+  }
+
+  const { data, error } = await supabase
+    .from('profile_settings')
+    .update({ ...nextProfile, updated_at: new Date().toISOString() })
+    .eq('id', 1)
+    .select('name, username, email')
+    .maybeSingle();
+
+  if (error || !data) {
+    showToast('Profile could not be saved');
+    return false;
+  }
+
+  profileData = data;
+  saveLocalProfile();
+  return true;
+}
+
+async function addFriend(username) {
+  const normalizedUsername = username.trim().replace(/^@/, '').toLowerCase();
+  if (!normalizedUsername) {
+    showToast('Enter a username');
+    return false;
+  }
+  if (friends.some((friend) => friend.username.toLowerCase() === normalizedUsername)) {
+    showToast('That friend is already added');
+    return false;
+  }
+
+  const displayName = normalizedUsername.charAt(0).toUpperCase() + normalizedUsername.slice(1);
+  if (!supabase) {
+    friends = [...friends, { id: `${normalizedUsername}-${Date.now()}`, display_name: displayName, username: normalizedUsername }];
+    saveLocalFriends();
+    return true;
+  }
+
+  const { data, error } = await supabase
+    .from('profile_friends')
+    .insert({ display_name: displayName, username: normalizedUsername })
+    .select('id, display_name, username')
+    .maybeSingle();
+
+  if (error || !data) {
+    showToast('Friend could not be added');
+    return false;
+  }
+
+  friends = [...friends, data];
+  saveLocalFriends();
+  return true;
+}
+
+async function removeFriend(friendId) {
+  if (supabase) {
+    const { error } = await supabase.from('profile_friends').delete().eq('id', friendId);
+    if (error) {
+      showToast('Friend could not be removed');
+      return false;
+    }
+  }
+
+  friends = friends.filter((friend) => String(friend.id) !== String(friendId));
+  saveLocalFriends();
   return true;
 }
 
@@ -254,7 +391,6 @@ function renderHome() {
   app.innerHTML = `
     <main class="app-shell">
       <section class="content home-content" aria-label="BetterDay home">
-        <button class="profile-chip" type="button">Naomi</button>
         <h1>BetterDay</h1>
         <article class="summary-card active-overview" role="button" tabindex="0" aria-label="Open active challenges">
           <div class="card-heading"><span>Active challenges</span><span class="count-badge">${activeCount}</span></div>
@@ -269,7 +405,6 @@ function renderHome() {
       ${navigationMarkup('Home')}
     </main>
   `;
-  document.querySelector('.profile-chip').addEventListener('click', () => showToast('Profile selected'));
   document.querySelector('.active-overview').addEventListener('click', (event) => {
     if (event.target.closest('.goal-link')) return;
     renderActive();
@@ -340,6 +475,69 @@ function renderGoal() {
     }
   });
   updateGoalDisplay();
+  bindNavigation();
+}
+
+function renderProfile() {
+  app.innerHTML = `
+    <main class="app-shell">
+      <section class="content profile-content" aria-label="Profile">
+        <h1>Profile</h1>
+        <form class="profile-card profile-form">
+          <label class="profile-field"><span>Name</span><input name="name" type="text" value="${escapeHtml(profileData.name)}" autocomplete="name" /></label>
+          <label class="profile-field"><span>Username</span><input name="username" type="text" value="${escapeHtml(profileData.username)}" autocomplete="username" /></label>
+          <label class="profile-field"><span>Email address</span><input name="email" type="email" value="${escapeHtml(profileData.email)}" autocomplete="email" /></label>
+          <button class="profile-save-button" type="submit">Save profile</button>
+        </form>
+        <section class="friends-card" aria-label="Friends">
+          <h2>Friends <span>${friends.length}</span></h2>
+          <form class="friend-form">
+            <input name="friendUsername" type="text" placeholder="Friend's username" aria-label="Friend's username" />
+            <button type="submit">Add</button>
+          </form>
+          <div class="friends-list">
+            ${friends.length > 0 ? friends.map((friend) => `
+              <div class="friend-row">
+                <div><strong>${escapeHtml(friend.display_name)}</strong><span>@${escapeHtml(friend.username)}</span></div>
+                <button class="remove-friend-button" type="button" data-id="${escapeHtml(friend.id)}">Remove</button>
+              </div>
+            `).join('') : '<p class="empty-state">Add a friend to see them here.</p>'}
+          </div>
+        </section>
+      </section>
+      ${navigationMarkup('Profile')}
+    </main>
+  `;
+
+  document.querySelector('.profile-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const didSave = await saveProfile({
+      name: String(formData.get('name') || '').trim(),
+      username: String(formData.get('username') || '').trim(),
+      email: String(formData.get('email') || '').trim()
+    });
+    if (didSave) showToast('Profile saved');
+  });
+  document.querySelector('.friend-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const didAdd = await addFriend(String(formData.get('friendUsername') || ''));
+    if (didAdd) {
+      renderProfile();
+      showToast('Friend added');
+    }
+  });
+  document.querySelectorAll('.remove-friend-button').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const didRemove = await removeFriend(button.dataset.id);
+      if (didRemove) {
+        renderProfile();
+        showToast('Friend removed');
+      }
+    });
+  });
   bindNavigation();
 }
 
@@ -500,6 +698,7 @@ function bindNavigation() {
       else if (label === 'Active') renderActive();
       else if (label === 'Finished') renderFinished();
       else if (label === 'Goals') renderGoal();
+      else if (label === 'Profile') renderProfile();
       else showToast(`${label} selected`);
     });
   });
@@ -537,4 +736,5 @@ function bindDailyInteractions() {
 
 renderHome();
 loadDailyGoal();
+loadProfileData();
 loadChallengeProgress();
