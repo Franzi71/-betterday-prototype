@@ -363,6 +363,8 @@ h1 {
 .friend-form button { height: 49px; padding: 0 18px; color: var(--teal); border: 0; border-radius: 25px; background: var(--soft-teal); font-size: 16px; cursor: pointer; transition: filter .2s ease, transform .2s ease; }
 .friend-form button:hover, .friend-form button:focus-visible { filter: brightness(.97); transform: translateY(-1px); outline: none; }
 .friends-list { margin-top: 12px; }
+.reset-demo-button { display: block; margin: 20px auto 0; padding: 6px 10px; color: var(--muted); border: 0; background: transparent; font-size: 13px; cursor: pointer; transition: color .2s ease; }
+.reset-demo-button:hover, .reset-demo-button:focus-visible { color: var(--teal); text-decoration: underline; outline: none; }
 .friend-row { display: flex; align-items: center; justify-content: space-between; min-height: 49px; border-top: 1px solid var(--line); }
 .friend-row > div { display: grid; gap: 1px; }
 .friend-row strong { color: var(--ink); font-size: 18px; font-weight: 400; }

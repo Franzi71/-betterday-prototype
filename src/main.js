@@ -62,6 +62,13 @@ const defaultFriends = [
   { id: 'xavier', display_name: 'Xavier', username: 'xavier' },
   { id: 'alice', display_name: 'Alice', username: 'alice' }
 ];
+const initialDemoChallengeProgress = {
+  active: [{ id: 'demo-plant-based-meal', challenge_key: 'plant-based-meal', title: 'Plant based meal', points: 1, status: 'active', added_at: '2026-12-01T12:00:00.000Z', finished_at: null }],
+  finished: [
+    { id: 'demo-screen-break', challenge_key: 'screen-break', title: 'Screen break', points: 1, status: 'finished', added_at: '2026-11-30T12:00:00.000Z', finished_at: '2026-11-30T12:00:00.000Z' },
+    { id: 'demo-walk-30-minutes', challenge_key: 'walk-30-minutes', title: 'Walk 30 minutes', points: 2, status: 'finished', added_at: '2026-11-30T12:00:00.000Z', finished_at: '2026-11-30T12:00:00.000Z' }
+  ]
+};
 
 const app = document.querySelector('#root');
 const challengeProgressStorageKey = 'betterday-challenge-progress';
@@ -193,6 +200,24 @@ function saveLocalFriends() {
   localStorage.setItem('betterday-friends', JSON.stringify(friends));
 }
 
+function resetDemoData() {
+  dailyGoal = 5;
+  challengeProgress = {
+    active: initialDemoChallengeProgress.active.map((challenge) => ({ ...challenge })),
+    finished: initialDemoChallengeProgress.finished.map((challenge) => ({ ...challenge }))
+  };
+  savedChallengeKeys = new Set();
+  profileData = { ...defaultProfile };
+  friends = defaultFriends.map((friend) => ({ ...friend }));
+  localStorage.setItem('betterday-daily-goal', String(dailyGoal));
+  saveLocalChallengeProgress();
+  saveLocalSavedChallengeKeys();
+  saveLocalProfile();
+  saveLocalFriends();
+  renderProfile();
+  showToast('Demo data reset');
+}
+
 async function loadDailyGoal() {
   if (localStorage.getItem('betterday-daily-goal') !== null || !supabase) return;
   const { data, error } = await supabase
@@ -218,7 +243,7 @@ async function saveDailyGoal(target) {
 }
 
 async function loadProfileData() {
-  if (!supabase) return;
+  if (localStorage.getItem('betterday-profile') !== null || localStorage.getItem('betterday-friends') !== null || !supabase) return;
   const [{ data: profile, error: profileError }, { data: friendRows, error: friendsError }] = await Promise.all([
     supabase.from('profile_settings').select('name, username, email').eq('id', 1).maybeSingle(),
     supabase.from('profile_friends').select('id, display_name, username').order('added_at', { ascending: true })
@@ -492,6 +517,7 @@ function renderProfile() {
             `).join('') : '<p class="empty-state">Add a friend to see them here.</p>'}
           </div>
         </section>
+        <button class="reset-demo-button" type="button">Reset demo data</button>
       </section>
       ${navigationMarkup('Profile')}
     </main>
@@ -526,6 +552,7 @@ function renderProfile() {
       }
     });
   });
+  document.querySelector('.reset-demo-button').addEventListener('click', resetDemoData);
   bindNavigation();
 }
 
