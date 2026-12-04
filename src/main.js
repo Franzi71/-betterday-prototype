@@ -166,7 +166,7 @@ async function loadDailyGoal() {
 
   dailyGoal = data.target;
   localStorage.setItem('betterday-daily-goal', String(dailyGoal));
-  renderHome();
+  if (document.querySelector('.home-content')) renderHome();
 }
 
 async function saveDailyGoal(target) {
@@ -305,7 +305,7 @@ async function loadChallengeProgress() {
     active: data.filter((challenge) => challenge.status === 'active'),
     finished: data.filter((challenge) => challenge.status === 'finished')
   };
-  renderHome();
+  if (document.querySelector('.home-content')) renderHome();
 }
 
 async function saveChallenge(challenge) {
@@ -471,7 +471,7 @@ function renderGoal() {
     const didSave = await saveDailyGoal(selectedGoal);
     if (didSave) {
       renderHome();
-      showToast('Daily goal saved');
+      showToast('Goal saved');
     }
   });
   updateGoalDisplay();
@@ -723,9 +723,11 @@ function bindDailyInteractions() {
         addButton.classList.add('added');
         addButton.textContent = 'Added';
         addButton.setAttribute('aria-pressed', 'true');
+        if (!addButton.isConnected) return;
         const remainingCount = document.querySelector('#remaining-count');
-        remainingCount.textContent = String(Math.max(0, Number(remainingCount.textContent) - 1));
-        document.querySelector('.saved-filter span').textContent = `Saved ${challengeProgress.active.length}`;
+        if (remainingCount) remainingCount.textContent = String(Math.max(0, Number(remainingCount.textContent) - 1));
+        const savedFilterLabel = document.querySelector('.saved-filter span');
+        if (savedFilterLabel) savedFilterLabel.textContent = `Saved ${challengeProgress.active.length}`;
         showToast(`${challenge.title} added to your day`);
       } else {
         addButton.disabled = false;
