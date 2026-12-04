@@ -64,7 +64,10 @@ const defaultFriends = [
 ];
 
 const app = document.querySelector('#root');
-let challengeProgress = { active: [], finished: [] };
+const challengeProgressStorageKey = 'betterday-challenge-progress';
+const savedChallengesStorageKey = 'betterday-saved-challenges';
+let challengeProgress = readLocalChallengeProgress();
+let savedChallengeKeys = readLocalSavedChallengeKeys();
 let dailyGoal = readLocalDailyGoal();
 let profileData = readLocalProfile();
 let friends = readLocalFriends();
@@ -108,6 +111,7 @@ function replaceProgressRow(row) {
     active: [...allRows.filter((item) => item.status === 'active'), ...(row.status === 'active' ? [row] : [])],
     finished: [...allRows.filter((item) => item.status === 'finished'), ...(row.status === 'finished' ? [row] : [])]
   };
+  saveLocalChallengeProgress();
 }
 
 function activeChallengeKeys() {
@@ -117,6 +121,44 @@ function activeChallengeKeys() {
 function readLocalDailyGoal() {
   const storedGoal = Number(localStorage.getItem('betterday-daily-goal'));
   return storedGoal >= 1 && storedGoal <= 20 ? storedGoal : 5;
+}
+
+function readLocalChallengeProgress() {
+  try {
+    const storedProgress = JSON.parse(localStorage.getItem(challengeProgressStorageKey) || 'null');
+    if (storedProgress && Array.isArray(storedProgress.active) && Array.isArray(storedProgress.finished)) return storedProgress;
+  } catch {
+    return { active: [], finished: [] };
+  }
+  return { active: [], finished: [] };
+}
+
+function saveLocalChallengeProgress() {
+  localStorage.setItem(challengeProgressStorageKey, JSON.stringify(challengeProgress));
+}
+
+function readLocalSavedChallengeKeys() {
+  try {
+    const storedKeys = JSON.parse(localStorage.getItem(savedChallengesStorageKey) || '[]');
+    if (Array.isArray(storedKeys) && storedKeys.every((key) => typeof key === 'string')) return new Set(storedKeys);
+  } catch {
+    return new Set();
+  }
+  return new Set();
+}
+
+function saveLocalSavedChallengeKeys() {
+  localStorage.setItem(savedChallengesStorageKey, JSON.stringify([...savedChallengeKeys]));
+}
+
+function toggleSavedChallenge(challengeKey) {
+  if (savedChallengeKeys.has(challengeKey)) {
+    savedChallengeKeys.delete(challengeKey);
+  } else {
+    savedChallengeKeys.add(challengeKey);
+  }
+  saveLocalSavedChallengeKeys();
+  return savedChallengeKeys.has(challengeKey);
 }
 
 function readLocalProfile() {
@@ -152,7 +194,7 @@ function saveLocalFriends() {
 }
 
 async function loadDailyGoal() {
-  if (!supabase) return;
+  if (localStorage.getItem('betterday-daily-goal') !== null || !supabase) return;
   const { data, error } = await supabase
     .from('daily_goal_settings')
     .select('target')
@@ -170,26 +212,8 @@ async function loadDailyGoal() {
 }
 
 async function saveDailyGoal(target) {
-  if (!supabase) {
-    dailyGoal = target;
-    localStorage.setItem('betterday-daily-goal', String(target));
-    return true;
-  }
-
-  const { data, error } = await supabase
-    .from('daily_goal_settings')
-    .update({ target, updated_at: new Date().toISOString() })
-    .eq('id', 1)
-    .select('target')
-    .maybeSingle();
-
-  if (error || !data || !Number.isInteger(data.target)) {
-    showToast('Daily goal could not be saved');
-    return false;
-  }
-
-  dailyGoal = data.target;
-  localStorage.setItem('betterday-daily-goal', String(dailyGoal));
+  dailyGoal = target;
+  localStorage.setItem('betterday-daily-goal', String(target));
   return true;
 }
 
@@ -290,7 +314,7 @@ async function removeFriend(friendId) {
 }
 
 async function loadChallengeProgress() {
-  if (!requireSupabase()) return;
+  if (localStorage.getItem(challengeProgressStorageKey) !== null || !supabase) return;
   const { data, error } = await supabase
     .from('challenge_progress')
     .select('id, challenge_key, title, points, status, added_at, finished_at')
@@ -305,80 +329,44 @@ async function loadChallengeProgress() {
     active: data.filter((challenge) => challenge.status === 'active'),
     finished: data.filter((challenge) => challenge.status === 'finished')
   };
+  saveLocalChallengeProgress();
   if (document.querySelector('.home-content')) renderHome();
 }
 
+function createLocalChallengeId(challengeKey) {
+  return typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${challengeKey}-${Date.now()}`;
+}
+
 async function saveChallenge(challenge) {
-  if (!requireSupabase()) return false;
   const existing = [...challengeProgress.active, ...challengeProgress.finished].find((item) => item.challenge_key === challenge.key);
-  const query = existing
-    ? supabase
-        .from('challenge_progress')
-        .update({ status: 'active', finished_at: null, title: challenge.title, points: challenge.points })
-        .eq('id', existing.id)
-    : supabase
-        .from('challenge_progress')
-        .insert({ challenge_key: challenge.key, title: challenge.title, points: challenge.points, status: 'active' });
-  const { data, error } = await query.select('id, challenge_key, title, points, status, added_at, finished_at').maybeSingle();
-
-  if (error || !data) {
-    showToast('Challenge could not be added');
-    return false;
-  }
-
-  replaceProgressRow(data);
+  const localRow = existing
+    ? { ...existing, title: challenge.title, points: challenge.points, status: 'active', finished_at: null }
+    : { id: createLocalChallengeId(challenge.key), challenge_key: challenge.key, title: challenge.title, points: challenge.points, status: 'active', added_at: new Date().toISOString(), finished_at: null };
+  replaceProgressRow(localRow);
   return true;
 }
 
 async function finishChallenge(challengeId) {
-  if (!requireSupabase()) return;
-  const { data, error } = await supabase
-    .from('challenge_progress')
-    .update({ status: 'finished', finished_at: new Date().toISOString() })
-    .eq('id', challengeId)
-    .eq('status', 'active')
-    .select('id, challenge_key, title, points, status, added_at, finished_at')
-    .maybeSingle();
-
-  if (error || !data) {
-    showToast('Challenge could not be completed');
-    return;
-  }
-
-  replaceProgressRow(data);
+  const challenge = challengeProgress.active.find((item) => item.id === challengeId);
+  if (!challenge) return;
+  replaceProgressRow({ ...challenge, status: 'finished', finished_at: new Date().toISOString() });
   renderFinished();
   showToast('Challenge marked as finished');
 }
 
 async function cancelChallenge(challengeId) {
-  if (!requireSupabase()) return;
-  const { error } = await supabase.from('challenge_progress').delete().eq('id', challengeId);
-  if (error) {
-    showToast('Challenge could not be cancelled');
-    return;
-  }
-
+  const challengeExists = challengeProgress.active.some((challenge) => challenge.id === challengeId);
+  if (!challengeExists) return;
   challengeProgress.active = challengeProgress.active.filter((challenge) => challenge.id !== challengeId);
+  saveLocalChallengeProgress();
   renderActive();
   showToast('Challenge cancelled');
 }
 
 async function redoChallenge(challengeId) {
-  if (!requireSupabase()) return;
-  const { data, error } = await supabase
-    .from('challenge_progress')
-    .update({ status: 'active', finished_at: null })
-    .eq('id', challengeId)
-    .eq('status', 'finished')
-    .select('id, challenge_key, title, points, status, added_at, finished_at')
-    .maybeSingle();
-
-  if (error || !data) {
-    showToast('Challenge could not be added again');
-    return;
-  }
-
-  replaceProgressRow(data);
+  const challenge = challengeProgress.finished.find((item) => item.id === challengeId);
+  if (!challenge) return;
+  replaceProgressRow({ ...challenge, status: 'active', finished_at: null });
   renderActive();
   showToast('Challenge added to your day');
 }
@@ -541,9 +529,10 @@ function renderProfile() {
   bindNavigation();
 }
 
-function renderDaily() {
-  const savedChallengeKeys = activeChallengeKeys();
-  const addedCount = challenges.filter((challenge) => savedChallengeKeys.has(challenge.key)).length;
+function renderDaily(showSavedOnly = false) {
+  const activeKeys = activeChallengeKeys();
+  const visibleChallenges = showSavedOnly ? challenges.filter((challenge) => savedChallengeKeys.has(challenge.key)) : challenges;
+  const addedCount = challenges.filter((challenge) => activeKeys.has(challenge.key)).length;
   const remainingCount = Math.max(0, 9 - addedCount);
 
   app.innerHTML = `
@@ -551,23 +540,24 @@ function renderDaily() {
       <section class="content" aria-label="Daily challenges">
         <h1>Daily challenges</h1>
         <p class="intro">Choose a challenge<br />for your day.</p>
-        <div class="challenge-meta"><button class="saved-filter" type="button">${icons.bookmark}<span>Saved ${challengeProgress.active.length}</span></button><span class="remaining"><strong id="remaining-count">${remainingCount}</strong> remaining today</span></div>
+        <div class="challenge-meta"><button class="saved-filter ${showSavedOnly ? 'active' : ''}" type="button" aria-pressed="${showSavedOnly}">${icons.bookmark}<span>Saved ${savedChallengeKeys.size}</span></button><span class="remaining"><strong id="remaining-count">${remainingCount}</strong> remaining today</span></div>
         <div class="challenge-list">
-          ${challenges.map((challenge, index) => {
-            const isAdded = savedChallengeKeys.has(challenge.key);
+          ${visibleChallenges.length > 0 ? visibleChallenges.map((challenge) => {
+            const isAdded = activeKeys.has(challenge.key);
+            const isSaved = savedChallengeKeys.has(challenge.key);
             return `
-              <article class="challenge-card" data-index="${index}">
-                <div class="challenge-topline"><h2>${challenge.title}</h2><span class="points">+${challenge.points}</span><button class="bookmark-button" type="button" aria-label="Save ${challenge.title}">${icons.bookmark}</button></div>
+              <article class="challenge-card" data-key="${escapeHtml(challenge.key)}">
+                <div class="challenge-topline"><h2>${escapeHtml(challenge.title)}</h2><span class="points">+${challenge.points}</span><button class="bookmark-button ${isSaved ? 'saved' : ''}" type="button" data-key="${escapeHtml(challenge.key)}" aria-label="Save ${escapeHtml(challenge.title)}" aria-pressed="${isSaved}">${icons.bookmark}</button></div>
                 <div class="challenge-actions"><button class="details-button" type="button">View details</button><button class="add-button ${isAdded ? 'added' : ''}" type="button" aria-pressed="${isAdded}">${isAdded ? 'Added' : 'Add challenge'}</button></div>
               </article>
             `;
-          }).join('')}
+          }).join('') : '<p class="empty-saved">Bookmark a challenge to see it here.</p>'}
         </div>
       </section>
       ${navigationMarkup('Daily')}
     </main>
   `;
-  bindDailyInteractions();
+  bindDailyInteractions(showSavedOnly);
   bindNavigation();
 }
 
@@ -581,8 +571,8 @@ function renderFinished() {
             <article class="finished-row">
               <span class="finished-check">${icons.finished}</span>
               <div class="finished-row-copy"><strong>${escapeHtml(challenge.title)}</strong><span>${new Date(challenge.finished_at || challenge.added_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span></div>
-              <button class="bookmark-button" type="button" aria-label="Save ${escapeHtml(challenge.title)}">${icons.bookmark}</button>
-              <button class="redo-button" type="button" data-id="${challenge.id}">Redo</button>
+              <button class="bookmark-button ${savedChallengeKeys.has(challenge.challenge_key) ? 'saved' : ''}" type="button" data-key="${escapeHtml(challenge.challenge_key)}" aria-label="Save ${escapeHtml(challenge.title)}" aria-pressed="${savedChallengeKeys.has(challenge.challenge_key)}">${icons.bookmark}</button>
+              <button class="redo-button" type="button" data-id="${escapeHtml(challenge.id)}">Redo</button>
             </article>
           `).join('') : '<p class="empty-state">Complete a challenge and it will appear here.</p>'}
         </div>
@@ -607,6 +597,14 @@ function renderFinished() {
   document.querySelectorAll('.redo-button').forEach((button) => {
     button.addEventListener('click', () => redoChallenge(button.dataset.id));
   });
+  document.querySelectorAll('.finished-row .bookmark-button').forEach((button) => {
+    button.addEventListener('click', () => {
+      const isSaved = toggleSavedChallenge(button.dataset.key);
+      button.classList.toggle('saved', isSaved);
+      button.setAttribute('aria-pressed', String(isSaved));
+      showToast(isSaved ? 'Challenge saved' : 'Challenge removed from saved');
+    });
+  });
   document.querySelectorAll('.leaderboard-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
       document.querySelectorAll('.leaderboard-tab').forEach((item) => {
@@ -627,8 +625,8 @@ function renderActive() {
         <h1>Your Challenges</h1>
         <div class="active-list">
           ${challengeProgress.active.length > 0 ? challengeProgress.active.map((challenge) => `
-            <article class="active-card" data-id="${challenge.id}">
-              <div class="active-title-row"><h2>${escapeHtml(challenge.title)}</h2><button class="bookmark-button" type="button" aria-label="Save ${escapeHtml(challenge.title)}">${icons.bookmark}</button></div>
+            <article class="active-card" data-id="${escapeHtml(challenge.id)}">
+              <div class="active-title-row"><h2>${escapeHtml(challenge.title)}</h2><button class="bookmark-button ${savedChallengeKeys.has(challenge.challenge_key) ? 'saved' : ''}" type="button" data-key="${escapeHtml(challenge.challenge_key)}" aria-label="Save ${escapeHtml(challenge.title)}" aria-pressed="${savedChallengeKeys.has(challenge.challenge_key)}">${icons.bookmark}</button></div>
               <button class="active-details" type="button">View details</button>
               <div class="active-actions"><button class="cancel-button" type="button">Cancel</button><button class="done-button" type="button">Done</button></div>
             </article>
@@ -644,8 +642,10 @@ function renderActive() {
     card.querySelector('.cancel-button').addEventListener('click', () => cancelChallenge(card.dataset.id));
     card.querySelector('.done-button').addEventListener('click', () => finishChallenge(card.dataset.id));
     card.querySelector('.bookmark-button').addEventListener('click', (event) => {
-      event.currentTarget.classList.toggle('saved');
-      showToast(event.currentTarget.classList.contains('saved') ? 'Challenge saved' : 'Challenge removed from saved');
+      const isSaved = toggleSavedChallenge(event.currentTarget.dataset.key);
+      event.currentTarget.classList.toggle('saved', isSaved);
+      event.currentTarget.setAttribute('aria-pressed', String(isSaved));
+      showToast(isSaved ? 'Challenge saved' : 'Challenge removed from saved');
     });
   });
   bindNavigation();
@@ -704,16 +704,22 @@ function bindNavigation() {
   });
 }
 
-function bindDailyInteractions() {
-  document.querySelector('.saved-filter').addEventListener('click', () => showToast('Showing active challenges'));
+function bindDailyInteractions(showSavedOnly) {
+  document.querySelector('.saved-filter').addEventListener('click', () => renderDaily(!showSavedOnly));
   document.querySelectorAll('.challenge-card').forEach((card) => {
-    const challenge = challenges[Number(card.dataset.index)];
+    const challenge = challenges.find((item) => item.key === card.dataset.key);
     const addButton = card.querySelector('.add-button');
     const bookmarkButton = card.querySelector('.bookmark-button');
     card.querySelector('.details-button').addEventListener('click', () => renderDetail(challenge.key));
     bookmarkButton.addEventListener('click', () => {
-      bookmarkButton.classList.toggle('saved');
-      showToast(bookmarkButton.classList.contains('saved') ? 'Challenge saved' : 'Challenge removed from saved');
+      const isSaved = toggleSavedChallenge(challenge.key);
+      if (showSavedOnly && !isSaved) {
+        renderDaily(true);
+      } else {
+        bookmarkButton.classList.toggle('saved', isSaved);
+        bookmarkButton.setAttribute('aria-pressed', String(isSaved));
+      }
+      showToast(isSaved ? 'Challenge saved' : 'Challenge removed from saved');
     });
     addButton.addEventListener('click', async () => {
       if (addButton.classList.contains('added')) return;
@@ -726,8 +732,6 @@ function bindDailyInteractions() {
         if (!addButton.isConnected) return;
         const remainingCount = document.querySelector('#remaining-count');
         if (remainingCount) remainingCount.textContent = String(Math.max(0, Number(remainingCount.textContent) - 1));
-        const savedFilterLabel = document.querySelector('.saved-filter span');
-        if (savedFilterLabel) savedFilterLabel.textContent = `Saved ${challengeProgress.active.length}`;
         showToast(`${challenge.title} added to your day`);
       } else {
         addButton.disabled = false;
